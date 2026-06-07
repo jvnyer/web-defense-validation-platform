@@ -1,0 +1,4 @@
+@timestamp,rule.name,source.ip,url.path,kibana.alert.reason,kibana.alert.group.id,event.action
+2026-04-20T22:47:31Z,SQLi alert,192.168.56.50,/,Matched SQLi pattern,grp-001,open
+2026-04-20T22:47:32Z,XSS alert,192.168.56.50,/,Matched XSS pattern,grp-002,open
+2026-04-20T22:47:34Z,High volume attack alert,192.168.56.50,/,Threshold exceeded,grp-003,open

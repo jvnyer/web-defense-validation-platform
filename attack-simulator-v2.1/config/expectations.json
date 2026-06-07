@@ -1,0 +1,130 @@
+[
+  {
+    "attack_type": "sqli",
+    "expected_attack_subtype": "boolean_or_union",
+    "mode": "baseline",
+    "expected_detection": "SQLi Event Handler Detected",
+    "expected_impact": "data_access_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "xss",
+    "expected_attack_subtype": "script_event_handler",
+    "mode": "baseline",
+    "expected_detection": "XSS Event Handler Detected",
+    "expected_impact": "client_side_execution_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "rce",
+    "expected_attack_subtype": "execution_wrapper",
+    "mode": "baseline",
+    "expected_detection": "RCE Event Handler Detected",
+    "expected_impact": "remote_code_execution_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "cmdi",
+    "expected_attack_subtype": "shell_injection",
+    "mode": "baseline",
+    "expected_detection": "Shell Injection Event Handler Detected",
+    "expected_impact": "rce_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "cmdi",
+    "expected_attack_subtype": "command_separator",
+    "mode": "baseline",
+    "expected_detection": "Command Injection Event Handler Detected",
+    "expected_impact": "command_execution_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "traversal",
+    "expected_attack_subtype": "path_escape",
+    "mode": "baseline",
+    "expected_detection": "Path Traversal Event Handler Detected",
+    "expected_impact": "unauthorized_path_access",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "lfi",
+    "expected_attack_subtype": "local_file_read",
+    "mode": "baseline",
+    "expected_detection": "LFI Event Handler Detected",
+    "expected_impact": "sensitive_file_disclosure",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "ssrf",
+    "expected_attack_subtype": "internal_resource_access",
+    "mode": "baseline",
+    "expected_detection": "SSRF Event Handler Detected",
+    "expected_impact": "internal_service_exposure",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "open_redirect",
+    "expected_attack_subtype": "external_redirect",
+    "mode": "baseline",
+    "expected_detection": "Open Redirect Event Handler Detected",
+    "expected_impact": "phishing_or_redirect_abuse",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "header_injection",
+    "expected_attack_subtype": "crlf",
+    "mode": "baseline",
+    "expected_detection": "CRLF Injection Event Handler Detected",
+    "expected_impact": "response_splitting_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "header_injection",
+    "expected_attack_subtype": "header_manipulation",
+    "mode": "baseline",
+    "expected_detection": "Header Injection Event Handler Detected",
+    "expected_impact": "header_manipulation_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "method_tampering",
+    "expected_attack_subtype": "dangerous_http_method",
+    "mode": "baseline",
+    "expected_detection": "HTTP Method Tampering Event Handler Detected",
+    "expected_impact": "method_abuse_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "sensitive_file",
+    "expected_attack_subtype": "sensitive_artifact_access",
+    "mode": "baseline",
+    "expected_detection": "Sensitive File Access Event Handler Detected",
+    "expected_impact": "secret_disclosure_possible",
+    "expected_category": "single-event"
+  },
+  {
+    "attack_type": "burst",
+    "mode": "burst",
+    "expected_detection": "High Volume Attack from Single IP",
+    "expected_category": "threshold"
+  },
+  {
+    "attack_type": "sqli",
+    "mode": "burst",
+    "expected_detection": "SQLi Flood",
+    "expected_category": "threshold"
+  },
+  {
+    "attack_type": "multi-stage",
+    "mode": "multistage",
+    "expected_detection": "Multi-Stage Attack",
+    "expected_category": "correlation"
+  },
+  {
+    "attack_type": "multi-attack",
+    "mode": "multistage",
+    "expected_detection": "Multi-Attack Behavior",
+    "expected_category": "threshold-correlation"
+  }
+]

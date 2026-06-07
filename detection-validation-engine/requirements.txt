@@ -1,0 +1,6 @@
+pandas
+rapidfuzz
+matplotlib
+python-dateutil
+requests
+urllib3

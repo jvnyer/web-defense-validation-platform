@@ -1,0 +1,21 @@
+@{
+    BaseUrl = "http://0.0.0.0"
+    TimeoutSec = 10
+
+    DefaultDelayMin = 1
+    DefaultDelayMax = 2
+
+    SlowDelayMin = 10
+    SlowDelayMax = 20
+
+    BurstRequestCount = 10
+
+    RandomizeOrder = $false
+
+    Operator = "powershell-sim"
+    OutputPath = ".\output"
+
+    DefaultHeaders = @{
+        "User-Agent" = "AttackSimulatorV2/1.0"
+    }
+}

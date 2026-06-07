@@ -1,0 +1,8 @@
+[
+  { "name": "home",   "path": "/" },
+  { "name": "login",  "path": "/login" },
+  { "name": "admin",  "path": "/admin" },
+  { "name": "api",    "path": "/api" },
+  { "name": "test",   "path": "/test" },
+  { "name": "search", "path": "/search" }
+]

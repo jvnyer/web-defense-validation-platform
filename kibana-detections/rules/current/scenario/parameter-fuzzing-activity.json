@@ -1,0 +1,44 @@
+{
+  "rule_id": "web-scenario-parameter-fuzzing-v1",
+  "name": "Parameter Fuzzing Activity",
+  "description": "Detects repeated parameter probing or fuzzing-like web activity from the same source without relying on simulator metadata.",
+  "enabled": true,
+  "risk_score": 47,
+  "severity": "medium",
+  "type": "threshold",
+  "language": "kuery",
+  "index": ["filebeat-*"],
+  "query": "event.module: modsecurity and source.ip: * and url.path: * and (url.original: *\\?* or message: \"ARGS:\" or message: \"REQUEST_ARGS\" or message: \"at ARGS:\" or attack_type: (sqli or traversal or lfi or cmdi or xss or open_redirect or header_injection))",
+  "from": "now-15m",
+  "interval": "10m",
+  "threshold": {
+    "field": ["source.ip"],
+    "value": 3
+  },
+  "tags": [
+    "web",
+    "scenario",
+    "fuzzing",
+    "parameter-probing",
+    "detection-reliability",
+    "mode-agnostic",
+    "adversarial-ready"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0043",
+        "name": "Reconnaissance",
+        "reference": "https://attack.mitre.org/tactics/TA0043/"
+      },
+      "technique": [
+        {
+          "id": "T1595",
+          "name": "Active Scanning",
+          "reference": "https://attack.mitre.org/techniques/T1595/"
+        }
+      ]
+    }
+  ]
+}

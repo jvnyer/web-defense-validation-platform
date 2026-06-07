@@ -1,0 +1,167 @@
+#	override the target IP from the command line. Keep it simple:
+
+#	Add a parameter like -TargetHost or -BaseUrl to AttackSimulator.ps1
+#	If provided, it overrides the value in appsettings.psd1
+
+#	Example usage:	.\AttackSimulator.ps1 -Mode baseline -BaseUrl "http://192.168.56.110"
+
+
+
+
+
+
+[CmdletBinding()]
+param(
+    [ValidateSet("baseline", "burst", "multistage", "slow", "enumeration", "fuzzing")]
+    [string]$Mode = "baseline",
+
+    [string]$BaseUrl,
+
+    [switch]$Randomize,
+
+    [switch]$DryRun,
+
+    [switch]$ValidationOnly,
+
+    [string]$BasePath = $PSScriptRoot
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+try {
+    $ModulesPath = Join-Path $BasePath "modules"
+
+    Import-Module (Join-Path $ModulesPath "Config.psm1") -Force
+    Import-Module (Join-Path $ModulesPath "Payloads.psm1") -Force
+    Import-Module (Join-Path $ModulesPath "Requests.psm1") -Force
+    Import-Module (Join-Path $ModulesPath "Logging.psm1") -Force
+    Import-Module (Join-Path $ModulesPath "Validation.psm1") -Force
+    Import-Module (Join-Path $ModulesPath "Plan.psm1") -Force
+
+    $configRoot = Join-Path $BasePath "config"
+
+    $simConfig    = Get-SimConfig -ConfigPath (Join-Path $configRoot "appsettings.psd1")
+    $endpoints    = Get-SimEndpoints -Path (Join-Path $configRoot "endpoints.json")
+    $payloads     = Get-SimPayloads -Path (Join-Path $configRoot "payloads.json")
+    $expectations = Get-SimExpectations -Path (Join-Path $configRoot "expectations.json")
+
+    if (-not [System.IO.Path]::IsPathRooted($simConfig.OutputPath)) {
+        $simConfig.OutputPath = Join-Path $BasePath $simConfig.OutputPath
+    }
+
+    if ($BaseUrl) {
+        Write-Host "Overriding BaseUrl from CLI: $BaseUrl" -ForegroundColor Yellow
+        $simConfig.BaseUrl = $BaseUrl
+    }
+
+    if ($Randomize.IsPresent) {
+        $simConfig.RandomizeOrder = $true
+    }
+
+    Initialize-SimOutputFolders -RootOutputPath $simConfig.OutputPath
+
+    $runContext = Start-RunContext -Mode $Mode -Config $simConfig
+
+    Write-Host "==================================================" -ForegroundColor Cyan
+    Write-Host "Attack Simulator v2.1" -ForegroundColor Cyan
+    Write-Host "Run ID   : $($runContext.RunId)"
+    Write-Host "Mode     : $Mode"
+    Write-Host "Target   : $($simConfig.BaseUrl)"
+    Write-Host "Randomize: $($simConfig.RandomizeOrder)"
+    Write-Host "DryRun   : $($DryRun.IsPresent)"
+    Write-Host "==================================================" -ForegroundColor Cyan
+
+    $plan = New-AttackPlan `
+        -Mode $Mode `
+        -Endpoints $endpoints `
+        -Payloads $payloads `
+        -Expectations $expectations `
+        -Config $simConfig
+
+    if ($DryRun) {
+        Write-Host "DRY RUN - Attack Plan:" -ForegroundColor Cyan
+        $plan | Format-Table -AutoSize
+        exit 0
+    }
+
+    if ($ValidationOnly.IsPresent) {
+        $results = @()
+        Write-Host "ValidationOnly specified: no traffic generated." -ForegroundColor Yellow
+    }
+    else {
+        $results = New-Object System.Collections.Generic.List[object]
+
+        foreach ($step in $plan) {
+            $params = @{
+                RunId                      = $runContext.RunId
+                Mode                       = $Mode
+                Stage                      = $step.stage
+                BaseUrl                    = $simConfig.BaseUrl
+                Path                       = $step.endpoint
+                ParameterName              = $step.param
+                Payload                    = $step.payload
+                AttackType                 = $step.attack_type
+                PayloadType                = $step.payload_type
+                BehaviorType               = $step.behavior_type
+                HttpMethod                 = $step.http_method
+                ExpectedEventDetection     = $step.expected_event_detection
+                ExpectedAttackSubtype      = $step.expected_attack_subtype
+                ExpectedImpact             = $step.expected_impact
+                ExpectedScenarioDetection  = $step.expected_scenario_detection
+                TimeoutSec                 = $simConfig.TimeoutSec
+                Headers                    = $simConfig.DefaultHeaders
+            }
+
+            $result = Invoke-SimRequest @params
+            $results.Add($result)
+
+            if ($Mode -eq "slow") {
+                Start-Sleep -Seconds (Get-Random -Minimum $simConfig.SlowDelayMin -Maximum ($simConfig.SlowDelayMax + 1))
+            }
+            else {
+                Start-Sleep -Seconds (Get-Random -Minimum $simConfig.DefaultDelayMin -Maximum ($simConfig.DefaultDelayMax + 1))
+            }
+        }
+
+        $results = $results.ToArray()
+
+        Write-RunLog `
+            -RunContext $runContext `
+            -Results $results `
+            -OutputPath $simConfig.OutputPath
+
+        Write-RunSummary `
+            -RunContext $runContext `
+            -Results $results `
+            -OutputPath $simConfig.OutputPath
+    }
+
+    $validation = Compare-ExpectedVsActual `
+        -RunContext $runContext `
+        -Results $results `
+        -OutputPath $simConfig.OutputPath
+
+    Export-ValidationReport `
+        -RunContext $runContext `
+        -ValidationResults $validation `
+        -OutputPath $simConfig.OutputPath
+
+    $summary = Get-ValidationSummary -ValidationResults $validation
+
+    Stop-RunContext -RunContext $runContext -Results $results
+
+    Write-Host ""
+    Write-Host "Validation Summary" -ForegroundColor Green
+    Write-Host "Passed     : $($summary.Passed)"
+    Write-Host "Failed     : $($summary.Failed)"
+    Write-Host "Partial    : $($summary.Partial)"
+    Write-Host "Unexpected : $($summary.Unexpected)"
+    Write-Host "Total      : $($summary.Total)"
+
+    exit 0
+}
+catch {
+    Write-Error "Fatal error in AttackSimulator.ps1: $($_.Exception.Message)"
+    exit 1
+}

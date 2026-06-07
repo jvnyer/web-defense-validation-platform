@@ -1,0 +1,5 @@
+run_id,timestamp,mode,stage,attack_type,endpoint,payload,expected_detection,source_ip
+baseline_1,2026-04-20T22:47:28Z,baseline,baseline,sqli,/,"' OR 1=1 --",SQLi alert,192.168.56.50
+baseline_1,2026-04-20T22:47:29Z,baseline,baseline,xss,/,"<script>alert(1)</script>",XSS alert,192.168.56.50
+baseline_1,2026-04-20T22:47:30Z,baseline,baseline,traversal,/,../,Traversal alert,192.168.56.50
+baseline_1,2026-04-20T22:47:31Z,baseline,baseline,cmdi,/,;whoami,CMDi alert,192.168.56.50

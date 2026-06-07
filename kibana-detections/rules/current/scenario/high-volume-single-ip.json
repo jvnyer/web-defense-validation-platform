@@ -1,0 +1,43 @@
+{
+  "rule_id": "web-scenario-high-volume-single-ip-v1",
+  "name": "High Volume Attack from Single IP",
+  "description": "Detects repeated attack traffic from a single source IP within a short validation window.",
+  "enabled": true,
+  "risk_score": 65,
+  "severity": "medium",
+  "type": "threshold",
+  "language": "kuery",
+  "index": ["filebeat-*"],
+  "query": "event.module: modsecurity and (message: \"Event Handler Detected\" or message: \"X-Sim-Run-Id\" or attack_type: *)",
+  "from": "now-15m",
+  "interval": "10m",
+  "threshold": {
+    "field": ["source.ip"],
+    "value": 8
+  },
+  "tags": [
+    "web",
+    "scenario",
+    "high-volume",
+    "single-source",
+    "detection-reliability",
+    "lineage-aware"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0001",
+        "name": "Initial Access",
+        "reference": "https://attack.mitre.org/tactics/TA0001/"
+      },
+      "technique": [
+        {
+          "id": "T1190",
+          "name": "Exploit Public-Facing Application",
+          "reference": "https://attack.mitre.org/techniques/T1190/"
+        }
+      ]
+    }
+  ]
+}

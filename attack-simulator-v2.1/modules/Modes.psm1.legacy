@@ -1,0 +1,311 @@
+Set-StrictMode -Version Latest
+
+function Get-RandomDelay {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [int]$MinSeconds,
+
+        [Parameter(Mandatory = $true)]
+        [int]$MaxSeconds
+    )
+
+    if ($MinSeconds -gt $MaxSeconds) {
+        throw "MinSeconds cannot be greater than MaxSeconds."
+    }
+
+    return Get-Random -Minimum $MinSeconds -Maximum ($MaxSeconds + 1)
+}
+
+function Wait-SimDelay {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [int]$Seconds
+    )
+
+    Write-Host "Sleeping for $Seconds second(s)..." -ForegroundColor DarkGray
+    Start-Sleep -Seconds $Seconds
+}
+
+function Invoke-AttackStep {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [object]$RunContext,
+
+        [Parameter(Mandatory = $true)]
+        [hashtable]$Config,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Stage,
+
+        [Parameter(Mandatory = $true)]
+        [string]$AttackType,
+
+        [Parameter(Mandatory = $true)]
+        [string]$EndpointPath,
+
+        [Parameter(Mandatory = $false)]
+        [string]$ParameterName = "id",
+
+        [Parameter(Mandatory = $false)]
+        [string]$Payload,
+
+        [Parameter(Mandatory = $false)]
+        [object]$Expectation
+    )
+
+    Write-Host ("[{0}] {1} -> {2} payload={3}" -f $RunContext.Mode, $AttackType, $EndpointPath, $Payload) -ForegroundColor Yellow
+
+    return Invoke-SimRequest `
+        -RunId $RunContext.RunId `
+        -Mode $RunContext.Mode `
+        -Stage $Stage `
+        -BaseUrl $Config.BaseUrl `
+        -Path $EndpointPath `
+        -ParameterName $ParameterName `
+        -Payload $Payload `
+        -AttackType $AttackType `
+        -Expectation $Expectation `
+        -TimeoutSec $Config.TimeoutSec `
+        -Headers $Config.DefaultHeaders
+}
+
+function Start-BaselineReconMode {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [object]$RunContext,
+        [Parameter(Mandatory = $true)] [hashtable]$Config,
+        [Parameter(Mandatory = $true)] [object[]]$Endpoints,
+        [Parameter(Mandatory = $true)] [object]$Payloads,
+        [Parameter(Mandatory = $true)] [object[]]$Expectations
+    )
+
+    $results = New-Object System.Collections.Generic.List[object]
+    $attackTypes = @("sqli", "xss", "traversal", "cmdi")
+
+    foreach ($attackType in $attackTypes) {
+        $payloadSet = Get-PayloadSet -Payloads $Payloads -AttackType $attackType
+        $payload = $payloadSet[0]
+        $expectation = Get-ExpectationForAttack -Expectations $Expectations -AttackType $attackType -Mode "baseline"
+        $endpoint = ($Endpoints | Where-Object { $_.name -eq "search" } | Select-Object -First 1)
+
+        if (-not $endpoint) {
+            $endpoint = $Endpoints | Select-Object -First 1
+        }
+
+        $result = Invoke-AttackStep `
+            -RunContext $RunContext `
+            -Config $Config `
+            -Stage "baseline-single-event" `
+            -AttackType $attackType `
+            -EndpointPath $endpoint.path `
+            -ParameterName "id" `
+            -Payload $payload `
+            -Expectation $expectation
+
+        $results.Add($result)
+
+        $delay = Get-RandomDelay -MinSeconds $Config.DefaultDelayMin -MaxSeconds $Config.DefaultDelayMax
+        Wait-SimDelay -Seconds $delay
+    }
+
+    return $results.ToArray()
+}
+
+function Start-BurstMode {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [object]$RunContext,
+        [Parameter(Mandatory = $true)] [hashtable]$Config,
+        [Parameter(Mandatory = $true)] [object[]]$Endpoints,
+        [Parameter(Mandatory = $true)] [object]$Payloads,
+        [Parameter(Mandatory = $true)] [object[]]$Expectations
+    )
+
+    $results = New-Object System.Collections.Generic.List[object]
+    $endpoint = ($Endpoints | Where-Object { $_.name -eq "search" } | Select-Object -First 1)
+    $attackType = "burst"
+    $expectation = Get-ExpectationForAttack -Expectations $Expectations -AttackType $attackType -Mode "burst"
+
+    $payloadSet = Get-PayloadSet -Payloads $Payloads -AttackType "sqli"
+    $payload = $payloadSet[0]
+
+    for ($i = 1; $i -le $Config.BurstRequestCount; $i++) {
+        $result = Invoke-AttackStep `
+            -RunContext $RunContext `
+            -Config $Config `
+            -Stage "burst-threshold" `
+            -AttackType $attackType `
+            -EndpointPath $endpoint.path `
+            -ParameterName "id" `
+            -Payload $payload `
+            -Expectation $expectation
+
+        $results.Add($result)
+    }
+
+    return $results.ToArray()
+}
+
+function Start-MultiStageMode {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [object]$RunContext,
+        [Parameter(Mandatory = $true)] [hashtable]$Config,
+        [Parameter(Mandatory = $true)] [object[]]$Endpoints,
+        [Parameter(Mandatory = $true)] [object]$Payloads,
+        [Parameter(Mandatory = $true)] [object[]]$Expectations
+    )
+
+    $results = New-Object System.Collections.Generic.List[object]
+
+    $sequence = @(
+        @{ attack_type = "sqli";     stage = "multi-stage-sqli";     param = "id"  },
+        @{ attack_type = "xss";      stage = "multi-stage-xss";      param = "q"   },
+        @{ attack_type = "cmdi";     stage = "multi-stage-cmdi";     param = "cmd" },
+        @{ attack_type = "traversal";stage = "multi-stage-traversal";param = "file"}
+    )
+
+    foreach ($step in $sequence) {
+        $payloadSet = Get-PayloadSet -Payloads $Payloads -AttackType $step.attack_type
+        $payload = if ($Config.RandomizeOrder) { Get-RandomPayload -PayloadSet $payloadSet } else { $payloadSet[0] }
+        $expectation = Get-ExpectationForAttack -Expectations $Expectations -AttackType "multi-stage" -Mode "multistage"
+
+        $endpoint = ($Endpoints | Where-Object { $_.name -eq "search" } | Select-Object -First 1)
+        if (-not $endpoint) {
+            $endpoint = $Endpoints | Select-Object -First 1
+        }
+
+        $result = Invoke-AttackStep `
+            -RunContext $RunContext `
+            -Config $Config `
+            -Stage $step.stage `
+            -AttackType $step.attack_type `
+            -EndpointPath $endpoint.path `
+            -ParameterName $step.param `
+            -Payload $payload `
+            -Expectation $expectation
+
+        $results.Add($result)
+
+        $delay = Get-RandomDelay -MinSeconds $Config.DefaultDelayMin -MaxSeconds $Config.DefaultDelayMax
+        Wait-SimDelay -Seconds $delay
+    }
+
+    return $results.ToArray()
+}
+
+function Start-SlowEvasionMode {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [object]$RunContext,
+        [Parameter(Mandatory = $true)] [hashtable]$Config,
+        [Parameter(Mandatory = $true)] [object[]]$Endpoints,
+        [Parameter(Mandatory = $true)] [object]$Payloads,
+        [Parameter(Mandatory = $true)] [object[]]$Expectations
+    )
+
+    $results = New-Object System.Collections.Generic.List[object]
+    $attackTypes = @("sqli", "xss", "traversal", "cmdi")
+
+    foreach ($attackType in $attackTypes) {
+        $payloadSet = Get-PayloadSet -Payloads $Payloads -AttackType $attackType
+        $payload = if ($Config.RandomizeOrder) { Get-RandomPayload -PayloadSet $payloadSet } else { $payloadSet[0] }
+        $expectation = Get-ExpectationForAttack -Expectations $Expectations -AttackType $attackType -Mode "slow"
+
+        $endpoint = ($Endpoints | Where-Object { $_.name -eq "search" } | Select-Object -First 1)
+        if (-not $endpoint) {
+            $endpoint = $Endpoints | Select-Object -First 1
+        }
+
+        $result = Invoke-AttackStep `
+            -RunContext $RunContext `
+            -Config $Config `
+            -Stage "slow-evasion" `
+            -AttackType $attackType `
+            -EndpointPath $endpoint.path `
+            -ParameterName "id" `
+            -Payload $payload `
+            -Expectation $expectation
+
+        $results.Add($result)
+
+        $delay = Get-RandomDelay -MinSeconds $Config.SlowDelayMin -MaxSeconds $Config.SlowDelayMax
+        Wait-SimDelay -Seconds $delay
+    }
+
+    return $results.ToArray()
+}
+
+function Start-EnumerationMode {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [object]$RunContext,
+        [Parameter(Mandatory = $true)] [hashtable]$Config,
+        [Parameter(Mandatory = $true)] [object[]]$Endpoints,
+        [Parameter(Mandatory = $true)] [object]$Payloads,
+        [Parameter(Mandatory = $true)] [object[]]$Expectations
+    )
+
+    $results = New-Object System.Collections.Generic.List[object]
+    $expectation = Get-ExpectationForAttack -Expectations $Expectations -AttackType "enumeration" -Mode "enumeration"
+
+    foreach ($endpoint in $Endpoints) {
+        $result = Invoke-AttackStep `
+            -RunContext $RunContext `
+            -Config $Config `
+            -Stage "endpoint-enumeration" `
+            -AttackType "enumeration" `
+            -EndpointPath $endpoint.path `
+            -ParameterName "" `
+            -Payload $null `
+            -Expectation $expectation
+
+        $results.Add($result)
+
+        $delay = Get-RandomDelay -MinSeconds $Config.DefaultDelayMin -MaxSeconds $Config.DefaultDelayMax
+        Wait-SimDelay -Seconds $delay
+    }
+
+    return $results.ToArray()
+}
+
+function Start-ParameterFuzzingMode {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [object]$RunContext,
+        [Parameter(Mandatory = $true)] [hashtable]$Config,
+        [Parameter(Mandatory = $true)] [object[]]$Endpoints,
+        [Parameter(Mandatory = $true)] [object]$Payloads,
+        [Parameter(Mandatory = $true)] [object[]]$Expectations
+    )
+
+    $results = New-Object System.Collections.Generic.List[object]
+    $endpoint = ($Endpoints | Where-Object { $_.name -eq "search" } | Select-Object -First 1)
+    $expectation = Get-ExpectationForAttack -Expectations $Expectations -AttackType "fuzzing" -Mode "fuzzing"
+
+    $fuzzSet = @("1", "2", "3", "' OR 1=1 --")
+
+    foreach ($value in $fuzzSet) {
+        $result = Invoke-AttackStep `
+            -RunContext $RunContext `
+            -Config $Config `
+            -Stage "parameter-fuzzing" `
+            -AttackType "fuzzing" `
+            -EndpointPath $endpoint.path `
+            -ParameterName "id" `
+            -Payload $value `
+            -Expectation $expectation
+
+        $results.Add($result)
+
+        $delay = Get-RandomDelay -MinSeconds $Config.DefaultDelayMin -MaxSeconds $Config.DefaultDelayMax
+        Wait-SimDelay -Seconds $delay
+    }
+
+    return $results.ToArray()
+}
+
+Export-ModuleMember -Function Get-RandomDelay, Wait-SimDelay, Invoke-AttackStep, Start-BaselineReconMode, Start-BurstMode, Start-MultiStageMode, Start-SlowEvasionMode, Start-EnumerationMode, Start-ParameterFuzzingMode

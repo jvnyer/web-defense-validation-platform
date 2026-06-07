@@ -1,0 +1,28 @@
+
+# Generated exports
+kibana-detections/exports/
+kibana-detections/scripts/exports/
+output/
+validation_runs/
+exports/logs/
+
+# Runtime logs
+logs/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Environments / Virtual environments
+venv/
+.venv/
+.env
+
+# Installers and archives
+*.exe
+*.zip
+
+# Backups, archive and legacy code
+*.bak
+*.backup
