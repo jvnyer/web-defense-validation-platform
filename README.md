@@ -63,6 +63,7 @@ into a single repeatable workflow.
 
 ## Architecture
 
+```text
 Attack Simulator
       │
       ▼
@@ -83,6 +84,7 @@ Detection Validation Engine
       │
       ▼
 Reporting / Metrics
+```
 
 The platform creates a complete attack-to-alert validation loop that allows security controls to be tested under controlled conditions.
 
